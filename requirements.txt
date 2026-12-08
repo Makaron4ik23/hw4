@@ -1,0 +1,8 @@
+# Notebooks run on Kaggle (GPU T4 x2). Heavy libraries are installed by the notebooks
+# into isolated virtualenvs (src/nbutils.py):
+#   /tmp/venv_vllm     : vllm, pandas                 (inference, teacher data)
+#   /tmp/venv_unsloth  : unsloth, torchvision, pandas (LoRA fine-tuning)
+# Orchestration / analysis (preinstalled on Kaggle):
+pandas
+matplotlib
+huggingface_hub
