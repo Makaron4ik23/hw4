@@ -20,7 +20,7 @@ import pandas as pd
 from .answers import canonical, extract_text_answer, majority_vote
 from .data import fewshot_pool, load_splits
 from .executor import extract_code, run_many
-from .prompts import STRATEGIES, build_messages, parse_mode
+from .prompts import STRATEGIES, build_messages, parse_mode, spurious_round
 
 MAX_TOKENS = {"direct": 32, "cot": 768, "fewshot_steps": 256, "pot": 512, "fewshot_pot": 512}
 SC_TEMPERATURE = 0.7
@@ -34,8 +34,9 @@ def load_teacher_examples(path: str | None, train_part: pd.DataFrame, k: int = 3
     allowed = set(train_part.id)
     by_id = {}
     for r in rows:
-        if r.get("source") == "train" and r["id"] in allowed and r.get("codes"):
-            by_id[r["id"]] = r["codes"][0]
+        codes = [c for c in r.get("codes", []) if not spurious_round(c, r["statement"])]
+        if r.get("source") == "train" and r["id"] in allowed and codes:
+            by_id[r["id"]] = codes[0]
     tp = train_part[train_part.id.isin(by_id)].copy()
     tp["code"] = tp.id.map(by_id)
     return fewshot_pool(tp, k=k, seed=0)

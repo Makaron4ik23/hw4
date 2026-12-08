@@ -32,7 +32,8 @@ POT = (
     "- Перед кожним кроком обчислень напиши короткий коментар українською (# ...).\n"
     "- Остаточну відповідь (одне число) збережи у змінну answer.\n"
     "- Для звичайних дробів використовуй Fraction (вже імпортовано), десяткові дроби пиши через крапку (3.5).\n"
-    "- Для округлення використовуй round(x, -1), round(x, -2), round(x, -3) (половина округлюється вгору).\n"
+    "- Нічого не округлюй, якщо в умові прямо не сказано «округли». Лише тоді: round(x, -1) — до десятків, "
+    "round(x, -2) — до сотень, round(x, -3) — до тисяч (половина округлюється вгору).\n"
     "- Не використовуй input() і нічого не друкуй.\n"
     "Відповідай лише блоком коду ```python ... ```.\n\n"
     "Задача: {q}"
@@ -77,3 +78,8 @@ def build_messages(strategy: str, statement: str, examples: list | None = None) 
 
 def parse_mode(strategy: str) -> str:
     return STRATEGIES[strategy][1]
+
+
+def spurious_round(code: str, statement: str) -> bool:
+    """Program rounds although the problem does not ask for rounding (bad teacher habit, see notebook 01)."""
+    return "round(" in code and "кругл" not in statement.lower()

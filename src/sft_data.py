@@ -6,7 +6,7 @@ import random
 from pathlib import Path
 
 from .data import load_splits
-from .prompts import build_messages, code_block
+from .prompts import build_messages, code_block, spurious_round
 
 
 def read_jsonl(path):
@@ -20,12 +20,17 @@ def build(teacher_train: str, synthetic: str | None, out: str, max_codes: int = 
     rows = read_jsonl(teacher_train)
     if synthetic:
         rows += read_jsonl(synthetic)
-    convs, counts = [], {"train": 0, "synthetic": 0}
+    convs, counts = [], {"train": 0, "synthetic": 0, "dropped_round": 0}
     for r in rows:
         assert r["id"] not in banned, "validation/test row in training data"
         if r["statement"].strip().lower() in banned_st:
             continue
-        for code in r["codes"][:max_codes]:
+        codes = [c for c in r["codes"] if not spurious_round(c, r["statement"])]
+        if len(codes) < len(r["codes"]):
+            counts["dropped_round"] += len(r["codes"]) - len(codes)
+        if r["source"] == "synthetic" and len(codes) < len(r["codes"]):
+            continue  # its answer itself may come from wrong rounding
+        for code in codes[:max_codes]:
             msgs = build_messages("pot", r["statement"])
             msgs.append({"role": "assistant", "content": code_block(code)})
             convs.append({"id": r["id"], "skill": r["skill"], "source": r["source"], "messages": msgs})
