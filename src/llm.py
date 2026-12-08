@@ -21,7 +21,7 @@ os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
 def _bf16_ok() -> bool:
     try:
         import torch
-        return torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+            return torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8
     except Exception:
         return False
 
