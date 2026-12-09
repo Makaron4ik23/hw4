@@ -106,7 +106,7 @@ class HFBackend:
         from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
         self.thinking = thinking
         self.max_batch = int(os.environ.get("HF_BATCH", 48))
-        self.budget = int(os.environ.get("HF_TOKEN_BUDGET", 28000))  # prompt+new tokens per batch
+        self.budget = int(os.environ.get("HF_TOKEN_BUDGET", 20000))  # prompt+new tokens per batch
         dt = {"float32": torch.float32, "float16": torch.float16, "bfloat16": torch.bfloat16}[pick_dtype(model)]
         self.tok = AutoTokenizer.from_pretrained(model)
         self.tok.padding_side = "left"
@@ -151,26 +151,41 @@ class HFBackend:
         res = [None] * len(ids)
         t0 = time.time()
         for k, idx in enumerate(batches):
-            L = max(len(ids[i]) for i in idx)
-            inp = torch.full((len(idx), L), pad, dtype=torch.long)
-            att = torch.zeros((len(idx), L), dtype=torch.long)
-            for r, i in enumerate(idx):
-                inp[r, L - len(ids[i]):] = torch.tensor(ids[i])
-                att[r, L - len(ids[i]):] = 1
-            gen = dict(max_new_tokens=max_tokens, num_return_sequences=n, pad_token_id=pad, eos_token_id=self.eos)
-            if temperature > 0:
-                gen.update(do_sample=True, temperature=temperature, top_p=0.95, top_k=0)
-            else:
-                gen.update(do_sample=False, temperature=None, top_p=None, top_k=None)
-            with torch.no_grad():
-                out = self.model.generate(input_ids=inp.to(dev), attention_mask=att.to(dev), **gen)
-            texts = self.tok.batch_decode(out[:, L:], skip_special_tokens=True)
-            for r, i in enumerate(idx):
-                res[i] = texts[r * n:(r + 1) * n]
+            self._run_batch(ids, idx, res, n, temperature, max_tokens, pad, dev)
             if k % 10 == 0 or k == len(batches) - 1:
                 done = sum(len(x) for x in batches[:k + 1])
                 print(f"[hf] {done}/{len(order)} prompts, {time.time() - t0:.0f}s", flush=True)
         return res
+
+    def _run_batch(self, ids, idx, res, n, temperature, max_tokens, pad, dev):
+        import torch
+        L = max(len(ids[i]) for i in idx)
+        inp = torch.full((len(idx), L), pad, dtype=torch.long)
+        att = torch.zeros((len(idx), L), dtype=torch.long)
+        for r, i in enumerate(idx):
+            inp[r, L - len(ids[i]):] = torch.tensor(ids[i])
+            att[r, L - len(ids[i]):] = 1
+        gen = dict(max_new_tokens=max_tokens, num_return_sequences=n, pad_token_id=pad, eos_token_id=self.eos)
+        if temperature > 0:
+            gen.update(do_sample=True, temperature=temperature, top_p=0.95, top_k=0)
+        else:
+            gen.update(do_sample=False, temperature=None, top_p=None, top_k=None)
+        try:
+            with torch.no_grad():
+                out = self.model.generate(input_ids=inp.to(dev), attention_mask=att.to(dev), **gen)
+        except torch.cuda.OutOfMemoryError:
+            if len(idx) == 1:
+                raise
+            del inp, att
+            torch.cuda.empty_cache()
+            print(f"[hf] OOM with batch {len(idx)}, splitting", flush=True)
+            h = len(idx) // 2
+            self._run_batch(ids, idx[:h], res, n, temperature, max_tokens, pad, dev)
+            self._run_batch(ids, idx[h:], res, n, temperature, max_tokens, pad, dev)
+            return
+        texts = self.tok.batch_decode(out[:, L:], skip_special_tokens=True)
+        for r, i in enumerate(idx):
+            res[i] = texts[r * n:(r + 1) * n]
 
 
 class DummyBackend:

@@ -35,6 +35,33 @@ def ensure_aux_files(folder: str, base: str):
                 pass
 
 
+def merge_from_hub(args) -> bool:
+    """If the adapter was already trained (and backed up on the Hub), download it and only merge."""
+    try:
+        from huggingface_hub import snapshot_download
+        local = snapshot_download(args.resume_hub, token=os.environ.get("HF_TOKEN"), local_dir=args.adapter)
+        if not Path(local, "adapter_config.json").exists() or not Path(local, "train_info.json").exists():
+            return False
+    except Exception as e:
+        print(f"[resume] {args.resume_hub} not available ({type(e).__name__}): training from scratch", flush=True)
+        return False
+    print(f"[resume] found trained adapter {args.resume_hub}: skipping training", flush=True)
+    if not args.merged:
+        return True
+    try:
+        from unsloth import FastModel
+        model, tokenizer = FastModel.from_pretrained(model_name=str(local), max_seq_length=args.max_seq,
+                                                     load_in_4bit=False, token=os.environ.get("HF_TOKEN"))
+        model.save_pretrained_merged(args.merged, tokenizer)
+        ensure_aux_files(args.merged, args.base)
+        print("[merged] saved to", args.merged, flush=True)
+        return True
+    except Exception as e:
+        print(f"[resume] merge failed ({type(e).__name__}: {str(e)[:200]}): training from scratch", flush=True)
+        shutil.rmtree(args.merged, ignore_errors=True)
+        return False
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", required=True)
@@ -49,7 +76,11 @@ def main():
     ap.add_argument("--max-seq", type=int, default=1024)
     ap.add_argument("--load-4bit", action="store_true")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--resume-hub", default=None, help="HF repo with an already trained adapter: merge it, skip training")
     args = ap.parse_args()
+
+    if args.resume_hub and os.environ.get("LLM_BACKEND") != "dummy" and merge_from_hub(args):
+        return
 
     if os.environ.get("LLM_BACKEND") == "dummy":  # CPU pipeline test: no training
         rows = sum(1 for _ in open(args.data, encoding="utf-8"))

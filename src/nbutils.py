@@ -18,7 +18,7 @@ if LOCAL_TEST:
     os.environ.setdefault("LLM_BACKEND", "dummy")  # CPU test of the whole pipeline with a fake model
 
 PACKAGES = {
-    "vllm": os.environ.get("VLLM_SPEC", "vllm") + " pandas",
+    "vllm": os.environ.get("VLLM_SPEC", "vllm") + " accelerate pandas",
     "unsloth": os.environ.get("UNSLOTH_SPEC", "unsloth") + " torchvision pandas",
 }
 
