@@ -99,11 +99,14 @@ class VLLMBackend:
 
 
 class HFBackend:
-    def __init__(self, model: str, batch_size: int = 32, thinking: bool | None = None, **_):
+    """transformers generate(), batched by a token budget so the float32 KV cache fits on 2 x T4."""
+
+    def __init__(self, model: str, thinking: bool | None = None, **_):
         import torch
         from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
         self.thinking = thinking
-        self.bs = int(os.environ.get("HF_BATCH", batch_size))
+        self.max_batch = int(os.environ.get("HF_BATCH", 48))
+        self.budget = int(os.environ.get("HF_TOKEN_BUDGET", 28000))  # prompt+new tokens per batch
         dt = {"float32": torch.float32, "float16": torch.float16, "bfloat16": torch.bfloat16}[pick_dtype(model)]
         self.tok = AutoTokenizer.from_pretrained(model)
         self.tok.padding_side = "left"
@@ -112,36 +115,61 @@ class HFBackend:
             from transformers import Gemma3ForConditionalGeneration as cls
         else:
             cls = AutoModelForCausalLM
-        print(f"[hf] {model} dtype={dt}", flush=True)
-        self.model = cls.from_pretrained(model, torch_dtype=dt, device_map="auto").eval()
+        n_gpu = torch.cuda.device_count()
+        kw = {}
+        if n_gpu:
+            kw["device_map"] = "auto"
+            kw["max_memory"] = {i: os.environ.get("HF_MAX_MEM", "11GiB") for i in range(n_gpu)}
+        print(f"[hf] {model} dtype={dt} gpus={n_gpu}", flush=True)
+        t = time.time()
+        try:
+            self.model = cls.from_pretrained(model, dtype=dt, attn_implementation="sdpa", **kw).eval()
+        except TypeError:
+            self.model = cls.from_pretrained(model, torch_dtype=dt, attn_implementation="sdpa", **kw).eval()
+        print(f"[hf] loaded in {time.time() - t:.0f}s", flush=True)
+        # stop at <end_of_turn> as well (a fine-tuned config may list only <eos>)
+        eos = {self.tok.eos_token_id}
+        for t_ in ("<end_of_turn>", "<|im_end|>"):
+            i = self.tok.convert_tokens_to_ids(t_)
+            if isinstance(i, int) and i >= 0 and i != self.tok.unk_token_id:
+                eos.add(i)
+        self.eos = sorted(e for e in eos if e is not None)
 
     def generate(self, convs, n=1, temperature=0.0, max_tokens=512, seed=0):
         import torch
         torch.manual_seed(seed)
         ids = [_render(self.tok, m, self.thinking) for m in convs]
         order = sorted(range(len(ids)), key=lambda i: -len(ids[i]))
-        res = [None] * len(ids)
-        pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else self.tok.eos_token_id
-        bs = max(1, self.bs // n)
+        pad = self.tok.pad_token_id if self.tok.pad_token_id is not None else self.eos[0]
         dev = next(self.model.parameters()).device
-        for b in range(0, len(order), bs):
-            idx = order[b:b + bs]
+        batches, b = [], 0
+        while b < len(order):
+            L = len(ids[order[b]])  # longest prompt of this batch (sorted)
+            size = max(1, min(self.max_batch // n, self.budget // ((L + max_tokens) * n)))
+            batches.append(order[b:b + size])
+            b += size
+        res = [None] * len(ids)
+        t0 = time.time()
+        for k, idx in enumerate(batches):
             L = max(len(ids[i]) for i in idx)
             inp = torch.full((len(idx), L), pad, dtype=torch.long)
             att = torch.zeros((len(idx), L), dtype=torch.long)
             for r, i in enumerate(idx):
                 inp[r, L - len(ids[i]):] = torch.tensor(ids[i])
                 att[r, L - len(ids[i]):] = 1
+            gen = dict(max_new_tokens=max_tokens, num_return_sequences=n, pad_token_id=pad, eos_token_id=self.eos)
+            if temperature > 0:
+                gen.update(do_sample=True, temperature=temperature, top_p=0.95, top_k=0)
+            else:
+                gen.update(do_sample=False, temperature=None, top_p=None, top_k=None)
             with torch.no_grad():
-                out = self.model.generate(input_ids=inp.to(dev), attention_mask=att.to(dev),
-                                          max_new_tokens=max_tokens, do_sample=temperature > 0,
-                                          temperature=temperature if temperature > 0 else None,
-                                          top_p=0.95 if temperature > 0 else None,
-                                          num_return_sequences=n, pad_token_id=pad)
+                out = self.model.generate(input_ids=inp.to(dev), attention_mask=att.to(dev), **gen)
             texts = self.tok.batch_decode(out[:, L:], skip_special_tokens=True)
             for r, i in enumerate(idx):
                 res[i] = texts[r * n:(r + 1) * n]
-            print(f"[hf] {min(b + bs, len(order))}/{len(order)}", flush=True)
+            if k % 10 == 0 or k == len(batches) - 1:
+                done = sum(len(x) for x in batches[:k + 1])
+                print(f"[hf] {done}/{len(order)} prompts, {time.time() - t0:.0f}s", flush=True)
         return res
 
 
@@ -180,5 +208,10 @@ def load_backend(model: str, backend: str | None = None, **kw):
     if backend == "dummy" or model == "dummy":
         return DummyBackend(model)
     if backend == "hf":
+        return HFBackend(model, **kw)
+    if pick_dtype(model) == "float32":
+        # vLLM's attention kernels need more shared memory than a T4 has in float32,
+        # so Gemma 3 on a T4 runs with plain transformers
+        print("[backend] float32 model -> transformers backend", flush=True)
         return HFBackend(model, **kw)
     return VLLMBackend(model, **kw)

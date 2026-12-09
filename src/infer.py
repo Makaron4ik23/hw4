@@ -22,7 +22,7 @@ from .data import fewshot_pool, load_splits
 from .executor import extract_code, run_many
 from .prompts import STRATEGIES, build_messages, parse_mode, spurious_round
 
-MAX_TOKENS = {"direct": 32, "cot": 768, "fewshot_steps": 256, "pot": 512, "fewshot_pot": 512}
+MAX_TOKENS = {"direct": 32, "cot": 640, "fewshot_steps": 256, "pot": 384, "fewshot_pot": 384}
 SC_TEMPERATURE = 0.7
 
 

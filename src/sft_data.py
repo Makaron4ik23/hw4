@@ -13,13 +13,16 @@ def read_jsonl(path):
     return [json.loads(l) for l in open(path, encoding="utf-8") if l.strip()]
 
 
-def build(teacher_train: str, synthetic: str | None, out: str, max_codes: int = 2, seed: int = 0) -> dict:
+def build(teacher_train: str, synthetic: str | None, out: str, max_codes: int = 2, seed: int = 0,
+          max_synthetic: int | None = None) -> dict:
     _, val, test, _ = load_splits()
     banned = set(val.id) | set(test.id)
     banned_st = {s.strip().lower() for s in list(val.statement) + list(test.statement)}
     rows = read_jsonl(teacher_train)
     if synthetic:
-        rows += read_jsonl(synthetic)
+        syn = read_jsonl(synthetic)
+        random.Random(seed).shuffle(syn)
+        rows += syn
     convs, counts = [], {"train": 0, "synthetic": 0, "dropped_round": 0}
     for r in rows:
         assert r["id"] not in banned, "validation/test row in training data"
@@ -30,7 +33,9 @@ def build(teacher_train: str, synthetic: str | None, out: str, max_codes: int = 
             counts["dropped_round"] += len(r["codes"]) - len(codes)
         if r["source"] == "synthetic" and len(codes) < len(r["codes"]):
             continue  # its answer itself may come from wrong rounding
-        for code in codes[:max_codes]:
+        if r["source"] == "synthetic" and max_synthetic is not None and counts["synthetic"] >= max_synthetic:
+            continue
+        for code in codes[:max_codes if r["source"] == "train" else 1]:
             msgs = build_messages("pot", r["statement"])
             msgs.append({"role": "assistant", "content": code_block(code)})
             convs.append({"id": r["id"], "skill": r["skill"], "source": r["source"], "messages": msgs})
