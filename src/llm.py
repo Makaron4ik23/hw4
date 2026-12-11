@@ -16,6 +16,7 @@ import time
 
 # vLLM workers must be spawned (CUDA may already be initialised in the parent process)
 os.environ.setdefault("VLLM_WORKER_MULTIPROC_METHOD", "spawn")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")  # less fragmentation
 
 
 def _bf16_ok() -> bool:
@@ -106,7 +107,7 @@ class HFBackend:
         from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
         self.thinking = thinking
         self.max_batch = int(os.environ.get("HF_BATCH", 48))
-        self.budget = int(os.environ.get("HF_TOKEN_BUDGET", 20000))  # prompt+new tokens per batch
+        self.budget = int(os.environ.get("HF_TOKEN_BUDGET", 16000))  # prompt+new tokens per batch
         dt = {"float32": torch.float32, "float16": torch.float16, "bfloat16": torch.bfloat16}[pick_dtype(model)]
         self.tok = AutoTokenizer.from_pretrained(model)
         self.tok.padding_side = "left"
@@ -118,8 +119,8 @@ class HFBackend:
         n_gpu = torch.cuda.device_count()
         kw = {}
         if n_gpu:
-            kw["device_map"] = "auto"
-            kw["max_memory"] = {i: os.environ.get("HF_MAX_MEM", "11GiB") for i in range(n_gpu)}
+            # "balanced": half of the layers on each T4 ("auto" fills GPU 0 first and leaves it no room)
+            kw["device_map"] = "balanced"
         print(f"[hf] {model} dtype={dt} gpus={n_gpu}", flush=True)
         t = time.time()
         try:
@@ -170,14 +171,19 @@ class HFBackend:
             gen.update(do_sample=True, temperature=temperature, top_p=0.95, top_k=0)
         else:
             gen.update(do_sample=False, temperature=None, top_p=None, top_k=None)
+        oom = False
         try:
             with torch.no_grad():
                 out = self.model.generate(input_ids=inp.to(dev), attention_mask=att.to(dev), **gen)
         except torch.cuda.OutOfMemoryError:
-            if len(idx) == 1:
-                raise
-            del inp, att
+            oom = True  # retry outside the except block, so the failed attempt's tensors can be freed
+        if oom:
+            import gc
+            inp = att = None
+            gc.collect()
             torch.cuda.empty_cache()
+            if len(idx) == 1:
+                raise RuntimeError("CUDA OOM even with batch size 1")
             print(f"[hf] OOM with batch {len(idx)}, splitting", flush=True)
             h = len(idx) // 2
             self._run_batch(ids, idx[:h], res, n, temperature, max_tokens, pad, dev)

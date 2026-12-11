@@ -114,7 +114,17 @@ def main():
             continue
         df = val if split == "val" else test
         print(f"=== {args.tag} | {split} | {strategy} | n={n} | {len(df)} rows", flush=True)
-        res = run_strategy(backend, df, strategy, n, shots.get(kind, {}) if kind else {})
+        try:
+            res = run_strategy(backend, df, strategy, n, shots.get(kind, {}) if kind else {})
+        except Exception as e:  # one failed strategy must not kill the other runs
+            print(f"    FAILED: {type(e).__name__}: {str(e)[:200]}", flush=True)
+            try:
+                import gc, torch
+                gc.collect()
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
+            continue
         name = f"{args.tag}__{split}__{strategy}__n{n}"
         res.to_json(out_dir / f"{name}.jsonl", orient="records", lines=True, force_ascii=False)
         row = {"tag": args.tag, "model": args.model, "split": split, "strategy": strategy, "n": n,
