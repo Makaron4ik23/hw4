@@ -1,6 +1,9 @@
-# HW4. Українська шкільна математика з малими LLM
-
-Автор: Максим Прокопець
+---
+title: HW4. Українська шкільна математика з малими LLM
+author: Максим Прокопець
+course: Artificial Intelligence · UCU
+date: 2026-12-12
+---
 
 Репозиторій: https://github.com/Makaron4ik23/hw4
 
@@ -124,7 +127,7 @@ Tool use (program of thought, PoT). Модель пише коротку про�
 
 Як запустити: див. `HOW_TO_RUN.md`. Коротко: ноутбуки `notebooks/01` (дані вчителя), `02` (промптинг), `03` (довчання) на Kaggle з 2 GPU T4, увімкненим інтернетом і секретом `HF_TOKEN`.
 
-Графіки: `images/prompting_per_skill.png` (точність по скілах для промптингу), `images/sft_loss.png` (loss під час довчання), `images/finetune_per_skill.png` (скіли після довчання).
+Графіки нижче: точність по скілах для промптингу і loss під час довчання.
 
 ![Точність по скілах, промптинг](images/prompting_per_skill.png)
 
