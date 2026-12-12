@@ -74,6 +74,8 @@ Tool use (program of thought, PoT). Модель пише коротку про�
 | Залишено синтетики після голосування | 3 153 |
 | Використано синтетичних програм у варіанті B | 1 937 |
 
+Вивід ноутбука 01 не зберігся на Kaggle. Згенеровані дані й статистика (`teacher_stats.json`) лежать у приватному датасеті Megajujun228/hw4-ukr-math-pot-data на HF, коміт «teacher + synthetic data» від 8 грудня; ноутбуки 02 і 03 використовують саме їх.
+
 ## 4. Fine-tuning MamayLM: варіанти A і B
 
 Учень MamayLM-Gemma-3-4B вчиться відповідати на zero-shot PoT промпт короткою програмою (loss лише на програмі). Unsloth, LoRA r=16, alpha=32, dropout 0, усі attention і MLP проєкції (29,8M параметрів, 0,69%), lr 2e-4 cosine, ефективний batch 16, AdamW 8-bit, одна T4 у float32, близько 15 с на крок.
