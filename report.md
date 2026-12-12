@@ -119,7 +119,7 @@ Tool use (program of thought, PoT). Модель пише коротку про�
 | Сабміт | Модель і сетап | Val | Public LB |
 |---|---|---|---|
 | `submission_finetuned.csv` (основний) | MamayLM + LoRA B, zero-shot PoT, гріді | 99,7% | 0,99719 |
-| `submission_prompting.csv` (запасний) | Gemma базова | 91.8% | | 0.93539 |
+| `submission_prompting.csv` (запасний) | Gemma базова | 91.8% | 0.93539 |
 
 Моделі на Hugging Face:
 
