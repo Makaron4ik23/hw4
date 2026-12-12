@@ -1,0 +1,6 @@
+tag,model,split,strategy,n,rows,gen_time_s,no_answer,accuracy
+ft_A_distill,/tmp/merged_A_distill,val,pot,1,306,326.0,0.0,0.9935
+ft_A_distill,/tmp/merged_A_distill,val,pot,4,306,1395.3,0.0,1.0
+ft_B_distill_synth,/tmp/merged_B_distill_synth,val,pot,1,306,322.8,0.0,0.9967
+ft_B_distill_synth,/tmp/merged_B_distill_synth,val,pot,4,306,1383.1,0.0,1.0
+ft_B_distill_synth,/tmp/merged_B_distill_synth,test,pot,1,3561,3798.9,0.0

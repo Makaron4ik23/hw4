@@ -1,0 +1,13 @@
+tag,model,split,strategy,n,rows,gen_time_s,no_answer,accuracy
+gemma,google/gemma-3-4b-it,val,direct,1,306,68.8,0.0,0.5817
+gemma,google/gemma-3-4b-it,val,cot,1,306,968.2,0.0,0.8203
+gemma,google/gemma-3-4b-it,val,fewshot_steps,1,306,650.7,0.0,0.7484
+gemma,google/gemma-3-4b-it,val,pot,1,306,438.4,0.0,0.9183
+gemma,google/gemma-3-4b-it,val,fewshot_pot,1,306,1580.2,0.0,0.9869
+mamay,INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0,val,direct,1,306,70.5,0.0,0.415
+mamay,INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0,val,cot,1,306,769.7,0.0,0.8824
+mamay,INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0,val,fewshot_steps,1,306,351.5,0.0,0.7386
+mamay,INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0,val,pot,1,306,407.2,0.0,0.7876
+mamay,INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0,val,fewshot_pot,1,306,1555.1,0.0,0.9837
+mamay,INSAIT-Institute/MamayLM-Gemma-3-4B-IT-v1.0,val,pot,4,306,1873.8,0.0,0.8203
+gemma,google/gemma-3-4b-it,test,pot,1,3561,4985.3,0.0
